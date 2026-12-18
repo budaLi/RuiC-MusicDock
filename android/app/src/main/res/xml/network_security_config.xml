@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 允许明文流量：Rust 引擎在本机回环地址服务（127.0.0.1），
+     且各音乐音源的封面图（网易云 p2.music.126.net、酷狗 imge.kugou.com 等）
+     部分仍通过 http 提供，WebView 直接加载这些图片时需要放行明文。
+     搜索/播放请求本身由 Rust 侧 ureq 完成，不走平台网络栈。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

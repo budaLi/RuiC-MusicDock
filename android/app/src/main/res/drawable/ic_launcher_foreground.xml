@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自适应图标前景层：由 assets/logo.svg 换算而来。
+     变换：以内容中心 (133, 127.5) 缩放 0.34，再平移到视口中心 (54, 54)，
+     全部内容落在 66dp 圆形安全区内（最远点 ≈ 32.6 < 33）。
+     条柱为 rx=2.04 的 Stadium 形；每根条柱各带垂直三段渐变，
+     复刻 logo.svg 中 objectBoundingBox 渐变按元素包围盒映射的行为。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path android:pathData="M30.2,46.69A2.04,2.04 0 0 1 34.28,46.69V61.65A2.04,2.04 0 0 1 30.2,61.65Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="44.65" android:endX="0" android:endY="63.69" android:type="linear">
+                <item android:offset="0" android:color="#FFF0C39A" />
+                <item android:offset="0.55" android:color="#FFD89A63" />
+                <item android:offset="1" android:color="#FFBF7F4B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M41.08,38.53A2.04,2.04 0 0 1 45.16,38.53V69.81A2.04,2.04 0 0 1 41.08,69.81Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="36.49" android:endX="0" android:endY="71.85" android:type="linear">
+                <item android:offset="0" android:color="#FFF0C39A" />
+                <item android:offset="0.55" android:color="#FFD89A63" />
+                <item android:offset="1" android:color="#FFBF7F4B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M51.96,32.41A2.04,2.04 0 0 1 56.04,32.41V75.93A2.04,2.04 0 0 1 51.96,75.93Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="30.37" android:endX="0" android:endY="77.97" android:type="linear">
+                <item android:offset="0" android:color="#FFF0C39A" />
+                <item android:offset="0.55" android:color="#FFD89A63" />
+                <item android:offset="1" android:color="#FFBF7F4B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M62.84,42.61A2.04,2.04 0 0 1 66.92,42.61V68.45A2.04,2.04 0 0 1 62.84,68.45Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="40.57" android:endX="0" android:endY="70.49" android:type="linear">
+                <item android:offset="0" android:color="#FFF0C39A" />
+                <item android:offset="0.55" android:color="#FFD89A63" />
+                <item android:offset="1" android:color="#FFBF7F4B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <path android:pathData="M73.72,37.17A2.04,2.04 0 0 1 77.8,37.17V73.89A2.04,2.04 0 0 1 73.72,73.89Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="35.13" android:endX="0" android:endY="75.93" android:type="linear">
+                <item android:offset="0" android:color="#FFF0C39A" />
+                <item android:offset="0.55" android:color="#FFD89A63" />
+                <item android:offset="1" android:color="#FFBF7F4B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 右上角绿点（logo.svg 中 cx=196 cy=62 r=5 → r=1.7） -->
+    <path
+        android:pathData="M73.72,31.73a1.7,1.7 0 1 0 3.4,0a1.7,1.7 0 1 0 -3.4,0Z"
+        android:fillColor="#FF93BAA4" />
+
+</vector>
