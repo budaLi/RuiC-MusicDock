@@ -172,6 +172,9 @@ fn parse_song(src: &str, x: &V, playlist: bool) -> Option<Track> {
         "netease" => {
             let album = any(x, &["al", "album"]);
             let mut pic = s(&album["picUrl"]).to_owned();
+            if let Some(rest) = pic.strip_prefix("http://") {
+                pic = format!("https://{rest}");
+            }
             if !pic.is_empty() && !pic.contains('?') {
                 pic.push_str("?param=240y240")
             }
@@ -244,15 +247,18 @@ fn parse_song(src: &str, x: &V, playlist: bool) -> Option<Track> {
             )
         }
         "kugou" => {
-            let pic = s(&x["Image"]);
+            // 酷狗接口返回的封面带 {size} 占位符，需替换为实际尺寸才能访问。
+            let pic = s(&x["Image"]).replace("{size}", "120");
             let high = |k: &str| {
                 !s(&x[format!("{k}FileHash")]).is_empty()
                     || number(&x[format!("{k}Privilege")]) >= 5
             };
-            let pic = if pic.starts_with("//") {
-                format!("https:{pic}")
+            let pic = if let Some(rest) = pic.strip_prefix("//") {
+                format!("https:{rest}")
+            } else if let Some(rest) = pic.strip_prefix("http://") {
+                format!("https://{rest}")
             } else {
-                pic.into()
+                pic
             };
             track(
                 src,
@@ -680,12 +686,22 @@ pub fn search(src: &str, keyword: &str, n: usize) -> Result<Vec<Track>> {
         let title = norm(s(&t.0["title"]));
         let both = format!("{}{}", title, norm(s(&t.0["artist_text"])));
         let hits = |hay: &str| words.iter().filter(|k| hay.contains(k.as_str())).count();
-        let penalty = ["伴奏", "翻唱", "原唱", "cover", "karaoke", "ktv", "纯音乐"]
-            .iter()
-            .any(|k| title.contains(k));
+        let penalty = [
+            "伴奏", "翻唱", "原唱", "cover", "karaoke", "ktv", "纯音乐",
+            "live", "现场", "演唱会", "dj", "remix", "片段", "demo", "抖音",
+        ]
+        .iter()
+        .any(|k| title.contains(k));
+        // 独唱曲目且歌手名直接命中搜索词（如搜「周杰伦」）时排序加成，官方独唱版优先
+        let artist_solo = t.0["artists"].as_array().map_or(false, |a| {
+            a.len() == 1
+                && a[0].is_string()
+                && words.iter().any(|w| norm(a[0].as_str().unwrap_or_default()) == *w)
+        });
         std::cmp::Reverse((
             title == target,
             !penalty,
+            artist_solo,
             hits(&both) == words.len(),
             hits(&title),
             hits(&both),

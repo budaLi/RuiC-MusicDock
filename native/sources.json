@@ -24,7 +24,7 @@
     "name": "5sing 原创音乐",
     "short": "5sing",
     "accent": "#8d6bd8",
-    "default_enabled": true,
+    "default_enabled": false,
     "supports_lossless": false,
     "note": "原创/翻唱/伴奏，无需登录；音质以 UP 主上传为准",
     "homepage": "https://5sing.kugou.com"
@@ -34,7 +34,7 @@
     "name": "Audius",
     "short": "Audius",
     "accent": "#7f5af0",
-    "default_enabled": true,
+    "default_enabled": false,
     "supports_lossless": false,
     "note": "免费独立音乐，公开 API；下载为平台提供的 MP3 流",
     "homepage": "https://audius.co"
@@ -44,7 +44,7 @@
     "name": "ccMixter",
     "short": "ccMixter",
     "accent": "#2aa889",
-    "default_enabled": true,
+    "default_enabled": false,
     "supports_lossless": true,
     "note": "CC 授权音乐，含 FLAC 直链；注意每首曲目的许可条款",
     "homepage": "https://ccmixter.org"
@@ -54,7 +54,7 @@
     "name": "维基共享资源",
     "short": "Wikimedia",
     "accent": "#6b7d8f",
-    "default_enabled": true,
+    "default_enabled": false,
     "supports_lossless": true,
     "note": "公有领域与 CC 授权音频，含 FLAC/OGG 原文件",
     "homepage": "https://commons.wikimedia.org"
@@ -64,7 +64,7 @@
     "name": "Jamendo",
     "short": "Jamendo",
     "accent": "#f5a524",
-    "default_enabled": true,
+    "default_enabled": false,
     "supports_lossless": false,
     "note": "CC 授权独立音乐，无需 client_id；免费流约 128–160kbps，可下载整首",
     "homepage": "https://www.jamendo.com"
@@ -74,7 +74,7 @@
     "name": "自由音乐档案",
     "short": "FMA",
     "accent": "#2f6f4f",
-    "default_enabled": true,
+    "default_enabled": false,
     "supports_lossless": true,
     "note": "CC 授权免费音乐，多为 320K，部分曲目有无损；许可逐首不同，下载前请核对",
     "homepage": "https://freemusicarchive.org"
@@ -94,7 +94,7 @@
     "name": "酷狗音乐",
     "short": "酷狗",
     "accent": "#4a90e2",
-    "default_enabled": false,
+    "default_enabled": true,
     "supports_lossless": true,
     "note": "搜索可用；未登录大多只能拿到免费曲目，付费曲会明确提示",
     "homepage": "https://www.kugou.com"

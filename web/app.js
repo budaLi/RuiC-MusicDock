@@ -4,11 +4,12 @@ const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const ACTIVE_STATES = new Set(["queued", "resolving", "downloading", "tagging"]);
 const SUGGESTIONS = ["晴天 周杰伦", "五月天 温柔", "久石让 summer", "lofi"];
+// 华语主流官方录音的版权多在腾讯（酷狗/QQ）与酷我；音源权重只做同分决胜，匹配质量优先
 const SOURCE_WEIGHT = {
-  netease: 9,
-  kuwo: 8,
-  qq: 7,
-  kugou: 7,
+  netease: 8,
+  kuwo: 7,
+  qq: 8,
+  kugou: 9,
   audius: 5,
   ccmixter: 5,
   wikimedia: 5,
@@ -17,7 +18,10 @@ const SOURCE_WEIGHT = {
   internetarchive: 3,
   "5sing": 2,
 };
-const LOW_PRIORITY_WORDS = ["伴奏", "翻唱", "原唱", "cover", "karaoke", "ktv", "纯音乐"];
+const LOW_PRIORITY_WORDS = [
+  "伴奏", "翻唱", "原唱", "cover", "karaoke", "ktv", "纯音乐",
+  "live", "现场", "演唱会", "dj", "remix", "片段", "demo", "抖音",
+];
 
 const state = {
   view: "now",
@@ -97,19 +101,25 @@ function sortResults() {
     .filter(Boolean);
   const score = (track) => {
     const title = normalizeMatch(track.title);
-    const haystack = title + normalizeMatch(track.artist_text);
+    const artist = normalizeMatch(track.artist_text);
+    const haystack = title + artist;
     const matched = tokens.filter((token) => haystack.includes(token)).length;
     const titleHits = tokens.filter((token) => title.includes(token)).length;
+    const artistHits = tokens.filter((token) => artist.includes(token)).length;
     const exact = title === target ? 1 : 0;
     const penalty = LOW_PRIORITY_WORDS.some((word) => title.includes(word)) ? 1 : 0;
+    // 关键词命中歌手名且为独唱时加成，让官方独唱版排在合唱/Live 之前；音源权重只做同分决胜
+    const solo = Array.isArray(track.artists) && track.artists.length === 1 ? 1 : 0;
     return (
-      (SOURCE_WEIGHT[track.source] || 3) * 100 +
-      exact * 25 -
-      penalty * 18 +
-      (tokens.length && matched === tokens.length ? 10 : 0) +
-      titleHits * 4 +
-      matched * 2 +
-      (track.lossless ? 3 : 0)
+      exact * 200 +
+      artistHits * 25 +
+      (artistHits && solo ? 50 : 0) -
+      penalty * 120 +
+      (tokens.length && matched === tokens.length ? 60 : 0) +
+      titleHits * 30 +
+      matched * 15 +
+      (track.lossless ? 5 : 0) +
+      (SOURCE_WEIGHT[track.source] || 3)
     );
   };
   const scores = state.search.scores ??= new Map();
@@ -371,7 +381,7 @@ async function loadSources() {
     state.sources = payload.sources;
     let saved = null;
     try {
-      saved = JSON.parse(localStorage.getItem("musicdock.sources") || "null");
+      saved = JSON.parse(localStorage.getItem("musicdock.sources.v2") || "null");
     } catch {
       saved = null;
     }
@@ -380,7 +390,7 @@ async function loadSources() {
     // 新版本新增的音源（浏览器里从没见过）自动并入默认选择，用户自己关掉的保持关闭
     let known = null;
     try {
-      known = JSON.parse(localStorage.getItem("musicdock.sources.known") || "null");
+      known = JSON.parse(localStorage.getItem("musicdock.sources.known.v2") || "null");
     } catch {
       known = null;
     }
@@ -396,8 +406,8 @@ async function loadSources() {
     state.enabled = new Set(
       merged && merged.length ? merged : state.sources.filter((source) => source.default_enabled).map((source) => source.key)
     );
-    localStorage.setItem("musicdock.sources.known", JSON.stringify(state.sources.map((source) => source.key)));
-    if (merged && merged.length) localStorage.setItem("musicdock.sources", JSON.stringify(merged));
+    localStorage.setItem("musicdock.sources.known.v2", JSON.stringify(state.sources.map((source) => source.key)));
+    if (merged && merged.length) localStorage.setItem("musicdock.sources.v2", JSON.stringify(merged));
     if (!state.enabled.size) state.enabled.add(state.sources[0].key);
     renderSourceFilter();
     renderSourceBoard();
@@ -523,7 +533,7 @@ function toggleSource(key) {
   } else {
     state.enabled.add(key);
   }
-  localStorage.setItem("musicdock.sources", JSON.stringify([...state.enabled]));
+  localStorage.setItem("musicdock.sources.v2", JSON.stringify([...state.enabled]));
   renderSourceFilter();
   renderSourceBoard();
 }
