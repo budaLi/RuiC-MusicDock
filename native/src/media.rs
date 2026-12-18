@@ -178,39 +178,11 @@ pub fn audio_mime(p: &Path) -> Option<&'static str> {
         _ => return None,
     })
 }
-// 与系统 libiconv 直接链接，避免在二进制中维护第二套字符映射表。
-#[link(name = "iconv")]
-unsafe extern "C" {
-    fn iconv_open(to: *const libc::c_char, from: *const libc::c_char) -> *mut libc::c_void;
-    fn iconv(
-        cd: *mut libc::c_void,
-        ip: *mut *mut libc::c_char,
-        ilen: *mut usize,
-        op: *mut *mut libc::c_char,
-        olen: *mut usize,
-    ) -> usize;
-    fn iconv_close(cd: *mut libc::c_void) -> libc::c_int;
-}
 pub fn decode_lrc(bytes: &[u8]) -> String {
     if let Ok(text) = std::str::from_utf8(bytes) {
         return text.trim_start_matches('\u{feff}').into();
     }
-    let mut out = vec![0u8; bytes.len() * 4 + 4];
-    let mut len = out.len();
-    let mut input = bytes.len();
-    let mut src = bytes.as_ptr().cast::<libc::c_char>().cast_mut();
-    let mut dest = out.as_mut_ptr().cast::<libc::c_char>();
-    // 使用系统 iconv，旧版 GB18030 歌词不需要额外打包映射表。
-    unsafe {
-        let ctx = iconv_open(c"UTF-8".as_ptr(), c"GB18030".as_ptr());
-        if ctx as isize != -1 {
-            let result = iconv(ctx, &mut src, &mut input, &mut dest, &mut len);
-            iconv_close(ctx);
-            if result != usize::MAX {
-                out.truncate(out.len() - len);
-                return String::from_utf8_lossy(&out).into_owned();
-            }
-        }
-    }
-    String::from_utf8_lossy(bytes).into_owned()
+    // 纯 Rust GB18030 解码：NDK sysroot 没有 iconv，改用 encoding_rs 内置映射表。
+    let (text, _, _) = encoding_rs::GB18030.decode(bytes);
+    text.trim_start_matches('\u{feff}').into()
 }

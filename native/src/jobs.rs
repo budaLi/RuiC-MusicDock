@@ -281,15 +281,34 @@ impl Task {
                 continue;
             }
             // 同一目录内原子改名，排除同名并发下载和已有文件。
-            use std::os::unix::ffi::OsStrExt;
-            let a = std::ffi::CString::new(tagged.0.as_os_str().as_bytes())?;
-            let b = std::ffi::CString::new(path.as_os_str().as_bytes())?;
-            if unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_EXCL) } != 0 {
-                let e = std::io::Error::last_os_error();
-                if e.kind() == std::io::ErrorKind::AlreadyExists {
+            #[cfg(target_vendor = "apple")]
+            {
+                use std::os::unix::ffi::OsStrExt;
+                let a = std::ffi::CString::new(tagged.0.as_os_str().as_bytes())?;
+                let b = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+                if unsafe { libc::renamex_np(a.as_ptr(), b.as_ptr(), libc::RENAME_EXCL) } != 0 {
+                    let e = std::io::Error::last_os_error();
+                    if e.kind() == std::io::ErrorKind::AlreadyExists {
+                        continue;
+                    }
+                    return Err(e.into());
+                }
+            }
+            #[cfg(not(target_vendor = "apple"))]
+            {
+                // 没有原子“排除式改名”的平台（Windows、Android）：先检查再改名，容忍极小竞态窗口。
+                // 注：Android 内核虽有 renameat2(2) 系统调用，但 bionic 只导出 rename(2)、
+                // 没有 renameat2 的 libc 包装符号（NDK sysroot 实测），无法用 RENAME_NOREPLACE；
+                // 下载队列在应用内串行执行，该竞态窗口实际风险可忽略。
+                if path.exists() {
                     continue;
                 }
-                return Err(e.into());
+                if let Err(e) = std::fs::rename(&tagged.0, &path) {
+                    if e.kind() == std::io::ErrorKind::AlreadyExists {
+                        continue;
+                    }
+                    return Err(e.into());
+                }
             }
             sidecar(&path, "lrc", lrc.as_bytes());
             if let Some((ext, _)) = media::picture(&image) {

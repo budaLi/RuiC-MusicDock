@@ -1,7 +1,59 @@
 use crate::*;
-use curl::easy::{Easy, List};
-use std::{cell::RefCell, fmt::Write as _, time::Duration};
+use std::fmt::Write as _;
+use std::sync::OnceLock;
 
+const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn fetch_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .user_agent(UA)
+            .accept("")
+            .accept_encoding("")
+            .http_status_as_error(true)
+            .max_redirects(6)
+            .timeout_connect(Some(Duration::from_secs(7)))
+            .timeout_global(Some(Duration::from_secs(12)))
+            .build()
+            .new_agent()
+    })
+}
+
+fn stream_agent() -> &'static ureq::Agent {
+    static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .user_agent(UA)
+            .accept("")
+            .accept_encoding("")
+            .http_status_as_error(true)
+            .max_redirects(6)
+            .timeout_connect(Some(Duration::from_secs(7)))
+            .timeout_global(None)
+            .timeout_per_read(Some(Duration::from_secs(60)))
+            .build()
+            .new_agent()
+    })
+}
+
+fn add_headers<B>(
+    req: ureq::RequestBuilder<B>,
+    referer: &str,
+    headers: &[&str],
+) -> ureq::RequestBuilder<B> {
+    let mut req = req;
+    if !referer.is_empty() {
+        req = req.header("referer", referer);
+    }
+    req = req.header("accept-language", "zh-CN,zh;q=0.9,en;q=0.8");
+    for h in headers {
+        if let Some((k, v)) = h.split_once(':') {
+            req = req.header(k.trim(), v.trim());
+        }
+    }
+    req
+}
 pub fn encode(input: &str) -> String {
     let mut out = String::new();
     for b in input.bytes() {
@@ -41,41 +93,6 @@ pub fn param(q: &str, key: &str) -> String {
 pub fn http_url(url: &str) -> bool {
     url.starts_with("https://") || url.starts_with("http://")
 }
-fn request(url: &str, referer: &str, headers: &[&str]) -> Result<Easy> {
-    if !http_url(url) {
-        return Err("音源没有公开地址".into());
-    }
-    let mut h = Easy::new();
-    h.url(url)?;
-    // libcurl 默认还允许重定向到 FTP。只接受 HTTP(S)，不给外部音源本地文件权限。
-    unsafe {
-        let allowed = (curl_sys::CURLPROTO_HTTP | curl_sys::CURLPROTO_HTTPS) as libc::c_long;
-        for option in [
-            curl_sys::CURLOPT_PROTOCOLS,
-            curl_sys::CURLOPT_REDIR_PROTOCOLS,
-        ] {
-            if curl_sys::curl_easy_setopt(h.raw(), option, allowed) != 0 {
-                return Err("无法限定网络协议".into());
-            }
-        }
-    }
-    h.follow_location(true)?;
-    h.max_redirections(6)?;
-    h.useragent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")?;
-    h.connect_timeout(Duration::from_secs(7))?;
-    h.timeout(Duration::from_secs(12))?;
-    if !referer.is_empty() {
-        h.referer(referer)?;
-    }
-    let mut list = List::new();
-    list.append("Accept-Language: zh-CN,zh;q=0.9,en;q=0.8")?;
-    for s in headers {
-        list.append(s)?;
-    }
-    h.http_headers(list)?;
-    h.fail_on_error(true)?;
-    Ok(h)
-}
 pub fn fetch(
     url: &str,
     referer: &str,
@@ -83,22 +100,28 @@ pub fn fetch(
     headers: &[&str],
     max: usize,
 ) -> Result<Vec<u8>> {
-    let mut h = request(url, referer, headers)?;
-    if !post.is_empty() {
-        h.post_fields_copy(post.as_bytes())?;
+    if !http_url(url) {
+        return Err("音源没有公开地址".into());
     }
-    h.accept_encoding("")?;
-    let mut data = Vec::new();
-    {
-        let mut t = h.transfer();
-        t.write_function(|chunk| {
-            if data.len() + chunk.len() > max {
-                return Ok(0);
-            }
-            data.extend_from_slice(chunk);
-            Ok(chunk.len())
-        })?;
-        t.perform()?;
+    let resp = if post.is_empty() {
+        add_headers(fetch_agent().get(url), referer, headers).call()?
+    } else {
+        add_headers(fetch_agent().post(url), referer, headers)
+            .content_type("application/x-www-form-urlencoded")
+            .send(post.as_bytes())?
+    };
+    let mut reader = resp.into_body().into_reader();
+    let mut data: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 32 * 1024];
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        if data.len() + n > max {
+            return Err("响应超过大小限制".into());
+        }
+        data.extend_from_slice(&buf[..n]);
     }
     Ok(data)
 }
@@ -174,61 +197,96 @@ pub fn stream(
     stop: &dyn Fn() -> bool,
     consume: &mut dyn FnMut(&Info, &[u8]) -> std::io::Result<()>,
 ) -> Result<()> {
-    let mut h = request(url, referer, &[])?;
-    h.timeout(Duration::ZERO)?;
-    h.low_speed_time(Duration::from_secs(60))?;
-    h.low_speed_limit(1)?;
-    if !range.is_empty() {
-        h.range(range)?;
+    if !http_url(url) {
+        return Err("音源没有公开地址".into());
     }
-    h.progress(true)?;
-    let meta = RefCell::new(Info::default());
-    let mut failure = None;
-    let mut received = false;
-    let result = {
-        let mut t = h.transfer();
-        t.progress_function(|_, _, _, _| !stop())?;
-        t.header_function(|bytes| {
-            let line = String::from_utf8_lossy(bytes);
-            let mut m = meta.borrow_mut();
-            if line.starts_with("HTTP/") {
-                *m = Info::default();
-                m.status = line
-                    .split_whitespace()
-                    .nth(1)
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
-            } else if let Some((k, v)) = line.split_once(':') {
-                let v = v.trim();
-                if v.chars().any(char::is_control) {
-                    return false;
-                }
-                match k.to_ascii_lowercase().as_str() {
-                    "content-length" => m.length = v.parse().ok(),
-                    "content-range" => m.range = v.into(),
-                    "content-type" => m.mime = v.into(),
-                    _ => {}
-                }
-            }
-            true
-        })?;
-        t.write_function(|data| {
-            let m = meta.borrow();
-            if matches!(m.status, 200 | 206) {
-                if let Err(e) = consume(&m, data) {
-                    failure = Some(e);
-                    return Ok(0);
-                }
-                received = true;
-            }
-            Ok(data.len())
-        })?;
-        t.perform()
+    let mut req = add_headers(stream_agent().get(url), referer, &[]);
+    if !range.is_empty() {
+        req = req.header("range", format!("bytes={range}"));
+    }
+    let resp = req.call()?;
+    let mut info = Info {
+        status: resp.status().as_u16(),
+        ..Default::default()
     };
+    for (k, v) in resp.headers() {
+        let Ok(v) = v.to_str() else { continue };
+        // 原 curl 实现遇到控制字符会中断传输；HTTP 解析本身已拒绝除制表符外的
+        // 控制字符，为制表符中断下载得不偿失，跳过该头即可。
+        if v.chars().any(char::is_control) {
+            continue;
+        }
+        match k.as_str() {
+            "content-length" => info.length = v.parse().ok(),
+            "content-range" => info.range = v.into(),
+            "content-type" => info.mime = v.into(),
+            _ => {}
+        }
+    }
+    let status_ok = matches!(info.status, 200 | 206);
+    let mut reader = resp.into_body().into_reader();
+    // consume 回调在第一次调用时嗅探文件头（fLaC/ID3/OggS），
+    // 首次投递前至少缓冲 16 字节，不足 16 字节的余量在正文结束时补送。
+    let mut head: Vec<u8> = Vec::new();
+    let mut buffered = true;
+    let mut received = false;
+    let mut failure: Option<std::io::Error> = None;
+    let mut read_err: Option<std::io::Error> = None;
+    let mut buf = [0u8; 32 * 1024];
+    loop {
+        if stop() {
+            return Err("下载已停止".into());
+        }
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                if !status_ok {
+                    continue;
+                }
+                if buffered {
+                    head.extend_from_slice(&buf[..n]);
+                    if head.len() < 16 {
+                        continue;
+                    }
+                    match consume(&info, &head) {
+                        Ok(()) => {
+                            received = true;
+                            head.clear();
+                            buffered = false;
+                        }
+                        Err(e) => {
+                            failure = Some(e);
+                            break;
+                        }
+                    }
+                } else {
+                    match consume(&info, &buf[..n]) {
+                        Ok(()) => received = true,
+                        Err(e) => {
+                            failure = Some(e);
+                            break;
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                read_err = Some(e);
+                break;
+            }
+        }
+    }
+    if failure.is_none() && read_err.is_none() && status_ok && !head.is_empty() {
+        match consume(&info, &head) {
+            Ok(()) => received = true,
+            Err(e) => failure = Some(e),
+        }
+    }
     if let Some(e) = failure {
         return Err(e.into());
     }
-    result?;
+    if let Some(e) = read_err {
+        return Err(e.into());
+    }
     if !received {
         return Err("音源无数据".into());
     }
